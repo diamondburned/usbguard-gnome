@@ -1,0 +1,8 @@
+{
+  "uuid": "usbguard-gnome@dhon",
+  "name": "USBGuard",
+  "description": "Allow or block USB devices from GNOME Shell. Shows an actionable notification when a new device is blocked by usbguard, and lists devices in Quick Settings. Talks to the usbguard daemon over its system D-Bus API (org.usbguard1); requires the logged-in user to be granted IPC access (see README).",
+  "shell-version": ["48", "49", "50"],
+  "url": "https://github.com/dhon/usbguard-gnome",
+  "version": 1
+}

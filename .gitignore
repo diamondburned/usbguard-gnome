@@ -1,0 +1,14 @@
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Packaged extension bundles
+*.shell-extension.zip
+*.zip
+
+# Compiled gsettings schemas
+schemas/gschemas.compiled
+
+# Editor / OS cruft
+*~
+*.swp
+.DS_Store
