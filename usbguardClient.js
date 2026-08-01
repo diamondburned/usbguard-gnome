@@ -85,6 +85,46 @@ export function ruleTarget(rule) {
     }
 }
 
+// Pull a quoted attribute out of a rule string, e.g. ruleAttr(rule, 'via-port')
+// on `... via-port "3-3.2" ...` returns "3-3.2". Returns '' if absent.
+export function ruleAttr(rule, key) {
+    const m = rule.match(new RegExp(`\\b${key} "([^"]*)"`));
+    return m ? m[1] : '';
+}
+
+// True when every USB interface this device exposes is hub-class (09). Root
+// hubs and the internal/dock hub tiers are pure noise in the device list;
+// this is the robust, name-independent way to spot them. Interfaces look like
+// `with-interface 09:00:00` or `with-interface { 09:00:01 09:00:02 }`.
+export function isHub(rule) {
+    const m = rule.match(/with-interface\s+(\{[^}]*\}|\S+)/);
+    if (!m)
+        return false;
+    const tokens = m[1].replace(/[{}]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0)
+        return false;
+    return tokens.every(t => t.startsWith('09:'));
+}
+
+// Parse a usbguard device rule into the fields the UI needs. `hash`/`parentHash`
+// let callers reconstruct the physical hub topology (parent-hash points at the
+// hash of the device one tier up).
+export function deviceInfo(id, rule) {
+    const vidpidMatch = rule.match(/\bid (\S+)/);
+    return {
+        id,
+        rule,
+        name: deviceName(rule, id),
+        vidpid: vidpidMatch ? vidpidMatch[1] : '',
+        port: ruleAttr(rule, 'via-port'),
+        hash: ruleAttr(rule, 'hash'),
+        parentHash: ruleAttr(rule, 'parent-hash'),
+        connectType: ruleAttr(rule, 'with-connect-type'),
+        target: ruleTarget(rule),
+        isHub: isHub(rule),
+    };
+}
+
 export const UsbguardClient = GObject.registerClass({
     Signals: {
         // id, event, target, deviceRule

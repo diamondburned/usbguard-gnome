@@ -1,0 +1,102 @@
+/* USB device manager (deviceManager.js) */
+
+.usbguard-manager {
+    spacing: 10px;
+    padding: 6px;
+}
+
+.usbguard-header {
+    spacing: 12px;
+    padding: 4px 4px 10px 4px;
+}
+
+.usbguard-title {
+    font-weight: bold;
+    font-size: 1.3em;
+}
+
+.usbguard-search {
+    min-width: 220px;
+}
+
+.usbguard-scroll {
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 8px;
+    min-width: 460px;
+}
+
+.usbguard-list {
+    spacing: 0;
+    padding: 4px;
+}
+
+.usbguard-row {
+    spacing: 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+}
+
+/* Zebra striping — makes it easy to track a row across to its buttons. */
+.usbguard-row-alt {
+    background-color: rgba(128, 128, 128, 0.08);
+}
+
+.usbguard-row:hover {
+    background-color: rgba(128, 128, 128, 0.18);
+}
+
+.usbguard-row-hub {
+    opacity: 0.65;
+}
+
+.usbguard-row-icon {
+    icon-size: 22px;
+}
+
+.usbguard-row-name {
+    font-weight: bold;
+}
+
+.usbguard-row-sub {
+    font-size: 0.85em;
+    opacity: 0.7;
+}
+
+.usbguard-seg {
+    spacing: 6px;
+}
+
+.usbguard-seg-btn {
+    padding: 6px 18px;
+    min-width: 56px;
+    text-align: center;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 6px;
+}
+
+.usbguard-seg-btn:hover {
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
+.usbguard-seg-btn.active-allow {
+    background-color: #2ec27e;
+    color: white;
+    border-color: transparent;
+}
+
+.usbguard-seg-btn.active-block {
+    background-color: #e01b24;
+    color: white;
+    border-color: transparent;
+}
+
+.usbguard-status {
+    padding: 6px 4px 2px 4px;
+    font-size: 0.9em;
+    opacity: 0.7;
+}
+
+.usbguard-placeholder {
+    padding: 24px;
+    opacity: 0.6;
+}
