@@ -4,8 +4,10 @@ A GNOME Shell extension to allow/block USB devices from the desktop. It:
 
 - pops a **critical notification** with **Allow once / Allow always / Keep
   blocked** buttons whenever usbguard blocks a newly inserted device, and
-- adds a **Quick Settings** entry listing all devices with a per-device
-  allowed/blocked switch.
+- adds a **Quick Settings** button that opens a **full-screen device manager**:
+  search, hub filtering, hub-tree indentation, per-device Allow/Block, and a
+  **Permanent rules** toggle. The Quick Settings button itself shows a live
+  blocked count and lights up when a device needs attention.
 
 **Reads** (device list, insert notifications) go over usbguard's system D-Bus
 API (`org.usbguard1`). **Writes** (allow/block) go through
@@ -63,7 +65,8 @@ gdbus call --system --dest org.usbguard1 \
 UUID=usbguard-gnome@dhon
 DEST=~/.local/share/gnome-shell/extensions/$UUID
 mkdir -p "$DEST"
-cp metadata.json extension.js usbguardClient.js "$DEST"/
+cp metadata.json extension.js usbguardClient.js policy.js \
+   deviceManager.js selftest.js stylesheet.css "$DEST"/
 ```
 
 Reload GNOME Shell so it picks up the new extension:
@@ -93,6 +96,12 @@ see the notification with the three action buttons. Click one — a GNOME
 - **Allow always** — writes a permanent `allow` rule.
 - **Keep blocked** — writes a permanent `block` rule.
 
+Open the **USBGuard** button in Quick Settings to get the full-screen manager:
+search for a device, toggle **Show hubs** to reveal internal hubs, and use
+**Allow** / **Block** per device. **Permanent rules** controls whether those
+buttons write a lasting rule or only apply until replug — the same distinction
+as *Allow always* vs. *Allow once* above.
+
 Cross-check from the CLI:
 
 ```bash
@@ -112,9 +121,9 @@ pkexec usbguard allow-device <id>
 - **No authentication dialog / nothing happens on click** — a polkit agent
   isn't running, or you cancelled it. Under GNOME the agent is built in;
   check `journalctl -f -o cat /usr/bin/gnome-shell | grep -i usbguard`.
-- **"usbguard daemon unreachable"** in Quick Settings —
-  `usbguard-dbus.service` isn't running (or `usbguard-dbus` isn't installed).
-  `systemctl status usbguard-dbus.service`.
+- **"usbguard daemon unreachable"** in the device manager, or **"Unavailable"**
+  under the Quick Settings button — `usbguard-dbus.service` isn't running (or
+  `usbguard-dbus` isn't installed). `systemctl status usbguard-dbus.service`.
 - **No notification on insert** — the device may already match an `allow`
   rule. Confirm with `usbguard list-devices` (allowed devices don't prompt).
 - **Auth prompt appears but you can't authenticate** — you need to be an
@@ -142,9 +151,36 @@ Then revert the extension's write path to the D-Bus `applyDevicePolicy` method
 ## Architecture notes
 
 - `usbguardClient.js` — read-only wrapper over a `Gio.DBusProxy` on the
-  **system** bus (`Gio.DBus.system`). Exposes `listDevices` and re-emits
-  `DevicePresenceChanged` / `DevicePolicyChanged` as GObject signals.
-- `extension.js` — a `SystemIndicator` + `QuickMenuToggle` for the device
-  list, a `MessageTray` handler (GNOME 46+ notification API) for insert
-  prompts, and `pkexec usbguard allow-device|block-device` for the
-  authenticated write path.
+  **system** bus (`Gio.DBus.system`). Exposes `listDevices`, rule-parsing
+  helpers (`deviceName`, `ruleTarget`, `isHub`, `deviceInfo` — port, hash,
+  parent hash, connect type), and re-emits `DevicePresenceChanged` /
+  `DevicePolicyChanged` as GObject signals.
+- `policy.js` — the shared authenticated write path:
+  `pkexec usbguard allow-device|block-device`, used by both the notification
+  actions and the device manager.
+- `extension.js` — a `SystemIndicator` + `QuickToggle` that opens the device
+  manager and shows the blocked count, plus a `MessageTray` handler
+  (GNOME 46+ notification API) for insert prompts.
+- `deviceManager.js` — the full-screen `ModalDialog`: search, show/hide hubs,
+  hub-tree indentation, per-device Allow/Block, permanent-rule toggle, and
+  live refresh on D-Bus signals. Width is set with `set_size()` measured on
+  idle, because `St.ScrollView` ignores CSS sizing.
+- `stylesheet.css` — device manager styling.
+- `selftest.js` / `run-selftest.sh` — headless layout harness (see below).
+
+## Developing without logging out
+
+Wayland can't reload an extension in place, so layout changes normally cost a
+logout. `run-selftest.sh` instead launches a throwaway headless `gnome-shell`
+(software GL, no display, mock usbguard client) that builds the device manager
+and logs each label's allocated vs. natural width:
+
+```bash
+./run-selftest.sh            # or: ./run-selftest.sh 2560x1440
+```
+
+It reports container widths, any `clipped=true` labels, and a summary line, so
+clipping/sizing regressions are measurable rather than eyeballed. The harness
+is gated on `USBGUARD_SELFTEST=1` and is a no-op in a normal session. It reads
+`enabled-extensions` from dconf, so copy your changes into the install dir
+(step 2) and enable the extension first.
