@@ -37,7 +37,7 @@ class DeviceManager extends ModalDialog.ModalDialog {
         this._sizeId = 0;
 
         const content = new St.BoxLayout({
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             style_class: 'usbguard-manager',
             // Let the dialog shrink-wrap its content instead of expanding to
             // fill the monitor — otherwise on wide displays the rows stretch
@@ -85,7 +85,7 @@ class DeviceManager extends ModalDialog.ModalDialog {
         content.add_child(header);
 
         // Scrollable device list.
-        this._list = new St.BoxLayout({vertical: true, style_class: 'usbguard-list'});
+        this._list = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'usbguard-list'});
         this._scroll = new St.ScrollView({
             style_class: 'usbguard-scroll',
             x_expand: true,
@@ -310,7 +310,7 @@ class DeviceManager extends ModalDialog.ModalDialog {
         }));
 
         const text = new St.BoxLayout({
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
