@@ -38,6 +38,13 @@ const DevicesIface = `
       <arg type="u" name="rule_id"/>
       <arg type="a{ss}" name="attributes"/>
     </signal>
+    <signal name="DevicePolicyApplied">
+      <arg type="u" name="id"/>
+      <arg type="u" name="target_new"/>
+      <arg type="s" name="device_rule"/>
+      <arg type="u" name="rule_id"/>
+      <arg type="a{ss}" name="attributes"/>
+    </signal>
   </interface>
 </node>`;
 
@@ -54,6 +61,13 @@ export const Event = {
     INSERT: 1,
     UPDATE: 2,
     REMOVE: 3,
+};
+
+// Special rule IDs from usbguard's Rule class.
+// Explicit rules in rules.conf have IDs >= 1 (and < LastID).
+export const RuleId = {
+    ROOT: 0,
+    IMPLICIT: 0xfffffffe,
 };
 
 const BUS_NAME = 'org.usbguard1';
@@ -134,6 +148,13 @@ export const UsbguardClient = GObject.registerClass({
                 GObject.TYPE_UINT, GObject.TYPE_STRING,
             ],
         },
+        // id, targetNew, deviceRule, ruleId
+        'device-policy-applied': {
+            param_types: [
+                GObject.TYPE_UINT, GObject.TYPE_UINT,
+                GObject.TYPE_STRING, GObject.TYPE_UINT,
+            ],
+        },
         // Fired once we know whether the daemon is reachable.
         'ready': { param_types: [GObject.TYPE_BOOLEAN] },
         'policy-changed': {},
@@ -165,6 +186,12 @@ export const UsbguardClient = GObject.registerClass({
         this._policyId = this._proxy.connectSignal(
             'DevicePolicyChanged',
             () => this.emit('policy-changed'));
+
+        this._appliedId = this._proxy.connectSignal(
+            'DevicePolicyApplied',
+            (proxy, sender, [id, target, rule, ruleId]) => {
+                this.emit('device-policy-applied', id, target, rule, ruleId);
+            });
     }
 
     get available() {
@@ -197,8 +224,11 @@ export const UsbguardClient = GObject.registerClass({
             this._proxy.disconnectSignal(this._presenceId);
         if (this._proxy && this._policyId)
             this._proxy.disconnectSignal(this._policyId);
+        if (this._proxy && this._appliedId)
+            this._proxy.disconnectSignal(this._appliedId);
         this._presenceId = 0;
         this._policyId = 0;
+        this._appliedId = 0;
         this._proxy = null;
     }
 });

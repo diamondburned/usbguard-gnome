@@ -6,7 +6,7 @@ import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js'
 
 import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {UsbguardClient, Target, Event, deviceName, ruleTarget} from './usbguardClient.js';
+import {UsbguardClient, Target, Event, RuleId, deviceName, ruleTarget} from './usbguardClient.js';
 import {applyAndReport} from './policy.js';
 import {DeviceManager} from './deviceManager.js';
 import {maybeRunSelfTest} from './selftest.js';
@@ -31,6 +31,7 @@ class UsbguardToggle extends QuickSettings.QuickToggle {
 
         this._sigs = [
             this._client.connect('policy-changed', () => this._syncStatus()),
+            this._client.connect('device-policy-applied', () => this._syncStatus()),
             this._client.connect('device-presence-changed', () => this._syncStatus()),
             this._client.connect('ready', () => this._syncStatus()),
         ];
@@ -101,10 +102,15 @@ export default class UsbguardExtension extends Extension {
 
         this._client = new UsbguardClient();
         this._source = null;
+        this._pendingInserts = new Set();
 
         this._presenceId = this._client.connect('device-presence-changed',
-            (client, id, event, target, rule) =>
-                this._onPresence(id, event, target, rule));
+            (client, id, event) =>
+                this._onPresence(id, event));
+
+        this._appliedId = this._client.connect('device-policy-applied',
+            (client, id, target, rule, ruleId) =>
+                this._onPolicyApplied(id, target, rule, ruleId));
 
         this._indicator = new UsbguardIndicator(this._client);
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
@@ -118,6 +124,13 @@ export default class UsbguardExtension extends Extension {
             this._client.disconnect(this._presenceId);
         this._presenceId = 0;
 
+        if (this._appliedId)
+            this._client.disconnect(this._appliedId);
+        this._appliedId = 0;
+
+        this._pendingInserts?.clear();
+        this._pendingInserts = null;
+
         this._client?.destroy();
         this._client = null;
 
@@ -125,9 +138,21 @@ export default class UsbguardExtension extends Extension {
         this._source = null;
     }
 
-    _onPresence(id, event, target, rule) {
-        // Only prompt when a newly inserted device was blocked/rejected.
-        if (event !== Event.INSERT || target === Target.ALLOW)
+    _onPresence(id, event) {
+        if (event === Event.INSERT)
+            this._pendingInserts.add(id);
+        else if (event === Event.REMOVE)
+            this._pendingInserts.delete(id);
+    }
+
+    _onPolicyApplied(id, target, rule, ruleId) {
+        // Only prompt for newly inserted devices; ignore startup Present/Update.
+        if (!this._pendingInserts.delete(id))
+            return;
+        if (target === Target.ALLOW)
+            return;
+        // Suppress prompts for devices matched by an explicit block/reject rule.
+        if (ruleId !== RuleId.IMPLICIT && ruleId !== RuleId.ROOT)
             return;
         this._notifyBlocked(id, deviceName(rule, id));
     }
