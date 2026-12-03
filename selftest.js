@@ -75,6 +75,12 @@ function report(mgr, tag) {
     const labels = [];
     collectLabels(mgr._list, labels);
     let clipped = 0;
+    const titleNat = mgr._title.get_preferred_width(-1)[1];
+    const titleAlloc = allWidth(mgr._title);
+    const titleClipped = titleAlloc + 1 < titleNat;
+    if (titleClipped)
+        clipped++;
+    log(`SELFTEST title clipped=${titleClipped} alloc=${Math.round(titleAlloc)} nat=${Math.round(titleNat)} text="${mgr._title.text}"`);
     for (const l of labels) {
         let kind = 'other';
         if (l.has_style_class_name('usbguard-row-name'))
@@ -102,13 +108,20 @@ export function maybeRunSelfTest() {
     const mgr = new DeviceManager(new MockClient());
     mgr.open(0);
 
-    // Measure after layout settles, once with hubs hidden and once shown.
+    // Measure after layout settles, once with defaults (hubs & onboard hidden),
+    // once with options popover opened and hubs+onboard shown.
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
-        report(mgr, 'hubs-hidden');
+        report(mgr, 'defaults');
+        mgr._optionsMenu.open(false);
+        mgr._hubsItem.setToggleState(true);
+        mgr._onboardItem.setToggleState(true);
         mgr._showHubs = true;
+        mgr._showOnboard = true;
         mgr._render();
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
-            report(mgr, 'hubs-shown');
+            report(mgr, 'hubs-onboard-shown');
+            log(`SELFTEST optionsMenu open=${mgr._optionsMenu.isOpen} w=${Math.round(allWidth(mgr._optionsMenu.actor))}`);
+            mgr._optionsMenu.close(false);
             log('SELFTEST done');
             try {
                 global.context.terminate();

@@ -125,6 +125,7 @@ export function isHub(rule) {
 // hash of the device one tier up).
 export function deviceInfo(id, rule) {
     const vidpidMatch = rule.match(/\bid (\S+)/);
+    const connectType = ruleAttr(rule, 'with-connect-type');
     return {
         id,
         rule,
@@ -133,9 +134,10 @@ export function deviceInfo(id, rule) {
         port: ruleAttr(rule, 'via-port'),
         hash: ruleAttr(rule, 'hash'),
         parentHash: ruleAttr(rule, 'parent-hash'),
-        connectType: ruleAttr(rule, 'with-connect-type'),
+        connectType,
         target: ruleTarget(rule),
         isHub: isHub(rule),
+        isOnboard: connectType === 'not used',
     };
 }
 

@@ -19,6 +19,21 @@
     min-width: 220px;
 }
 
+.usbguard-options-btn {
+    padding: 6px 10px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 6px;
+}
+
+.usbguard-options-btn:hover,
+.usbguard-options-btn:checked {
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
+.usbguard-options-icon {
+    icon-size: 16px;
+}
+
 .usbguard-scroll {
     border: 1px solid rgba(128, 128, 128, 0.25);
     border-radius: 8px;

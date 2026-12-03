@@ -11,7 +11,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
-import * as CheckBox from 'resource:///org/gnome/shell/ui/checkBox.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -31,6 +31,8 @@ class DeviceManager extends ModalDialog.ModalDialog {
         this._client = client;
         this._devices = [];
         this._showHubs = false;
+        this._showOnboard = false;
+        this._permanent = true;
         this._query = '';
         this._busy = false;
         this._queued = false;
@@ -47,17 +49,17 @@ class DeviceManager extends ModalDialog.ModalDialog {
         });
         this.contentLayout.add_child(content);
 
-        // Header: title, search, show-hubs, permanent-rules. x_expand so it
-        // spans the (content-derived) width and the search field stretches.
-        const header = new St.BoxLayout({
+        // Header: title, search, and options popover button.
+        this._header = new St.BoxLayout({
             style_class: 'usbguard-header',
             x_expand: true,
         });
-        header.add_child(new St.Label({
+        this._title = new St.Label({
             text: _('USB Devices'),
             style_class: 'usbguard-title',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        this._header.add_child(this._title);
 
         this._search = new St.Entry({
             hint_text: _('Search…'),
@@ -69,20 +71,59 @@ class DeviceManager extends ModalDialog.ModalDialog {
             this._query = this._search.get_text().trim().toLowerCase();
             this._render();
         });
-        header.add_child(this._search);
+        this._header.add_child(this._search);
 
-        this._hubsCheck = new CheckBox.CheckBox(_('Show hubs'));
-        this._hubsCheck.connect('clicked', () => {
-            this._showHubs = this._hubsCheck.checked;
+        this._optionsBtn = new St.Button({
+            child: new St.Icon({
+                icon_name: 'open-menu-symbolic',
+                style_class: 'usbguard-options-icon',
+            }),
+            can_focus: true,
+            toggle_mode: true,
+            accessible_name: _('Options'),
+            style_class: 'usbguard-options-btn',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._header.add_child(this._optionsBtn);
+
+        this._optionsMenu = new PopupMenu.PopupMenu(this._optionsBtn, 1.0, St.Side.TOP, 0);
+        this._optionsMenu.actor.add_style_class_name('usbguard-options-menu');
+        this._optionsMenu.actor.hide();
+        Main.uiGroup.add_child(this._optionsMenu.actor);
+        this._menuManager = new PopupMenu.PopupMenuManager(this);
+        this._menuManager.addMenu(this._optionsMenu);
+
+        this._optionsMenu.connect('open-state-changed', (_menu, isOpen) => {
+            this._optionsBtn.checked = isOpen;
+        });
+        this._optionsBtn.connect('clicked', () => {
+            this._optionsMenu.toggle();
+        });
+
+        const addSwitch = (label, initial, onToggle) => {
+            const item = new PopupMenu.PopupSwitchMenuItem(label, initial);
+            // Keep the popover open while toggling options so multiple
+            // switches can be flipped without reopening the menu.
+            item.activate = () => item.toggle();
+            item.connect('toggled', (_item, state) => onToggle(state));
+            this._optionsMenu.addMenuItem(item);
+            return item;
+        };
+
+        this._hubsItem = addSwitch(_('Show hubs'), false, state => {
+            this._showHubs = state;
             this._render();
         });
-        header.add_child(this._hubsCheck);
+        this._onboardItem = addSwitch(_('Show onboard'), false, state => {
+            this._showOnboard = state;
+            this._render();
+        });
+        this._optionsMenu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._permItem = addSwitch(_('Permanent rules'), true, state => {
+            this._permanent = state;
+        });
 
-        this._permCheck = new CheckBox.CheckBox(_('Permanent rules'));
-        this._permCheck.checked = true;
-        header.add_child(this._permCheck);
-
-        content.add_child(header);
+        content.add_child(this._header);
 
         // Scrollable device list.
         this._list = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'usbguard-list'});
@@ -105,7 +146,12 @@ class DeviceManager extends ModalDialog.ModalDialog {
         this.setButtons([{
             label: _('Close'),
             key: Clutter.KEY_Escape,
-            action: () => this.close(),
+            action: () => {
+                if (this._optionsMenu?.isOpen)
+                    this._optionsMenu.close();
+                else
+                    this.close();
+            },
         }]);
 
         // Live updates while the dialog is open.
@@ -118,6 +164,9 @@ class DeviceManager extends ModalDialog.ModalDialog {
             for (const id of this._sigs)
                 this._client.disconnect(id);
             this._sigs = [];
+            this._optionsMenu?.destroy();
+            this._optionsMenu = null;
+            this._menuManager = null;
             if (this._sizeId) {
                 GLib.source_remove(this._sizeId);
                 this._sizeId = 0;
@@ -159,13 +208,17 @@ class DeviceManager extends ModalDialog.ModalDialog {
     _sizeList() {
         if (!this._monitor)
             return;
-        const [, natWidth] = this._list.get_preferred_width(-1);
-        const [, natHeight] = this._list.get_preferred_height(natWidth);
+        const [, listNatWidth] = this._list.get_preferred_width(-1);
+        const [, headerNatWidth] = this._header.get_preferred_width(-1);
+        const [, natHeight] = this._list.get_preferred_height(listNatWidth);
         const maxWidth = Math.round(this._monitor.width * 0.9);
         const maxHeight = Math.round(this._monitor.height * 0.8);
         // +30 leaves room for the vertical scrollbar and border so they never
-        // eat into the row and re-clip it.
-        const width = Math.max(420, Math.min(Math.round(natWidth) + 30, maxWidth));
+        // eat into the row and re-clip it. Also respect the header's natural
+        // width so the title/search/options bar never truncates.
+        const width = Math.max(460, Math.min(
+            Math.max(Math.round(listNatWidth) + 30, Math.round(headerNatWidth)),
+            maxWidth));
         const height = Math.max(160, Math.min(Math.round(natHeight) + 8, maxHeight));
         this._scroll.set_size(width, height);
     }
@@ -222,10 +275,13 @@ class DeviceManager extends ModalDialog.ModalDialog {
             // Full physical topology, indented by hub depth.
             rows = this._tree(all);
         } else {
-            // Flat list. Hubs hidden by default; blocked devices float up.
-            let list = this._showHubs ? all.slice() : all.filter(d => !d.isHub);
-            if (searching)
-                list = list.filter(d => this._matches(d));
+            // Flat list. Hubs and allowed onboard devices hidden by default;
+            // blocked devices and active search results always surface.
+            let list = searching
+                ? all.filter(d => this._matches(d))
+                : all.filter(d =>
+                    d.target !== Target.ALLOW ||
+                    (!d.isHub && (this._showOnboard || !d.isOnboard)));
             list.sort((a, b) =>
                 (a.target === Target.ALLOW ? 1 : 0) - (b.target === Target.ALLOW ? 1 : 0) ||
                 a.name.localeCompare(b.name));
@@ -248,13 +304,20 @@ class DeviceManager extends ModalDialog.ModalDialog {
     }
 
     _statusText(all) {
-        const hubs = all.filter(d => d.isHub).length;
+        const hiddenHubs = !this._showHubs
+            ? all.filter(d => d.target === Target.ALLOW && d.isHub).length
+            : 0;
+        const hiddenOnboard = !this._showOnboard
+            ? all.filter(d => d.target === Target.ALLOW && !d.isHub && d.isOnboard).length
+            : 0;
         const blocked = all.filter(d => d.target !== Target.ALLOW).length;
         const parts = [_('%d devices').format(all.length)];
         if (blocked)
             parts.push(_('%d blocked').format(blocked));
-        if (!this._showHubs && hubs)
-            parts.push(_('%d hubs hidden').format(hubs));
+        if (hiddenHubs)
+            parts.push(_('%d hubs hidden').format(hiddenHubs));
+        if (hiddenOnboard)
+            parts.push(_('%d onboard hidden').format(hiddenOnboard));
         return parts.join('  ·  ');
     }
 
@@ -277,8 +340,26 @@ class DeviceManager extends ModalDialog.ModalDialog {
             }
         }
         const cmp = (a, b) => a.port.localeCompare(b.port, undefined, {numeric: true});
+        const visibleSet = new Set();
+        const hasVisible = d => {
+            const kids = children.get(d.hash) || [];
+            let anyChild = false;
+            for (const k of kids) {
+                if (hasVisible(k))
+                    anyChild = true;
+            }
+            const keep = d.target !== Target.ALLOW || this._showOnboard || !d.isOnboard || anyChild;
+            if (keep)
+                visibleSet.add(d);
+            return keep;
+        };
+        for (const r of roots)
+            hasVisible(r);
+
         const out = [];
         const walk = (d, depth) => {
+            if (!visibleSet.has(d))
+                return;
             out.push({dev: d, depth});
             for (const k of (children.get(d.hash) || []).sort(cmp))
                 walk(k, depth + 1);
@@ -359,7 +440,7 @@ class DeviceManager extends ModalDialog.ModalDialog {
         // Fire and forget: the DevicePolicyChanged signal refreshes the list
         // once the daemon applies it; a cancelled auth prompt leaves the row
         // untouched, so there is nothing to revert.
-        applyAndReport(dev.id, target, this._permCheck.checked);
+        applyAndReport(dev.id, target, this._permanent);
     }
 
     _addPlaceholder(text) {
